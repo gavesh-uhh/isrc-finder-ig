@@ -384,15 +384,72 @@ header {
   flex-shrink: 0;
 }
 
-.brand {
-  margin: 0;
+.brand-wrap {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.brand {
+  margin: 0;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
+}
+
+.brand-tagline {
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+@property --ring-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.donate-link {
+  position: relative;
+  overflow: visible;
+}
+
+.donate-link::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--ring-angle),
+    transparent,
+    rgba(230, 190, 80, 0.75) 25%,
+    transparent 50%,
+    rgba(230, 190, 80, 0.75) 75%,
+    transparent
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: donate-ring 2.5s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes donate-ring {
+  to {
+    --ring-angle: 360deg;
+  }
 }
 
 .sr-only {

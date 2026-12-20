@@ -342,8 +342,14 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
   const [spotifyConfigured, setSpotifyConfigured] = useState(false);
   const [copiedIsrc, setCopiedIsrc] = useState<string | null>(null);
   const [toast, setToast] = useState("");
+  const [isChristmas, setIsChristmas] = useState(false);
   const [artworkUrls, setArtworkUrls] = useState<Record<string, string>>({});
   const [pendingSaves, setPendingSaves] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const now = new Date();
+    setIsChristmas(now.getMonth() === 11 && now.getDate() <= 25);
+  }, []);
 
   const mainFieldRef = useRef<HTMLDivElement>(null);
   const mainQueryRef = useRef<HTMLInputElement>(null);
@@ -1312,7 +1318,12 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
     <>
       <div>
         <header>
-          <h1 className="brand">ISRC Finder</h1>
+          <div className="brand-wrap">
+            <h1 className="brand">ISRC Finder</h1>
+            {isChristmas ? (
+              <span className="brand-tagline">Merry Christmas 🎄!</span>
+            ) : null}
+          </div>
           <button
             className="theme-toggle"
             type="button"
@@ -1334,7 +1345,7 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
             <span>gavesh.lol</span>
           </a>
           <a
-            className="pill-link"
+            className="pill-link donate-link"
             href="https://buymeacoffee.com/gaveshsaparamadu"
             target="_blank"
             rel="noopener noreferrer"
