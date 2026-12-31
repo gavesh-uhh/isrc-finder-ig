@@ -351,8 +351,13 @@ export default function GuideDialog() {
               <article className="card">
                 <div className="card-top">
                   <div className="card-left">
-                    <GenericCover className="card-art" />
-                    <div>
+                    <div className="card-art-btn guide-art-static" aria-hidden="true">
+                      <GenericCover className="card-art" />
+                      <span className="card-play-badge">
+                        <Play size={12} fill="currentColor" stroke="none" />
+                      </span>
+                    </div>
+                    <div className="card-info">
                       <div className="card-title">{DEMO_TRACK}</div>
                       <div className="card-sub">{DEMO_ARTIST}</div>
                       <div className="card-meta">2026 · 2 releases</div>
