@@ -6,9 +6,29 @@ import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { getClientInfo } from "@/lib/fingerprint";
 
 const PROMPT_KEY = "isrc-finder-helpful-prompt";
+const COOLDOWN_KEY = "isrc-finder-helpful-prompt-until";
+const SHOW_CHANCE = 0.2;
+const SHOWN_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1_000;
+const ANSWERED_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1_000;
 const SHOW_DELAY_MS = 1500;
 const AUTO_HIDE_MS = 20_000;
 const FLASH_MS = 1800;
+
+function isOnCooldown(): boolean {
+  try {
+    return Number(window.localStorage.getItem(COOLDOWN_KEY)) > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function setCooldown(durationMs: number): void {
+  try {
+    window.localStorage.setItem(COOLDOWN_KEY, String(Date.now() + durationMs));
+  } catch {
+    // Local storage is optional.
+  }
+}
 
 type Status = "hidden" | "ask" | "sending" | "thanks" | "error";
 
@@ -23,12 +43,21 @@ export default function HelpfulPrompt({ active }: { active: boolean }) {
     } catch {
       // Session storage is optional.
     }
+    if (isOnCooldown()) return;
     const timer = window.setTimeout(() => {
+      try {
+        if (window.sessionStorage.getItem(PROMPT_KEY)) return;
+      } catch {
+        // Session storage is optional.
+      }
+      if (isOnCooldown()) return;
       try {
         window.sessionStorage.setItem(PROMPT_KEY, "1");
       } catch {
         // Session storage is optional.
       }
+      if (Math.random() >= SHOW_CHANCE) return;
+      setCooldown(SHOWN_COOLDOWN_MS);
       setStatus("ask");
     }, SHOW_DELAY_MS);
     return () => window.clearTimeout(timer);
@@ -48,6 +77,7 @@ export default function HelpfulPrompt({ active }: { active: boolean }) {
   );
 
   async function submit(helpful: boolean) {
+    setCooldown(ANSWERED_COOLDOWN_MS);
     setStatus("sending");
     try {
       const response = await fetch("/api/feedback", {

@@ -5,6 +5,7 @@ import {
   normalizeIsrc,
   normalizeIsrcList,
   quoteSpotifyField,
+  safeHttpsUrl,
   safeImageUrl,
 } from "./query";
 import type {
@@ -53,6 +54,7 @@ interface SpotifyTrack {
   album?: SpotifyAlbum;
   external_ids?: { isrc?: string };
   external_urls?: { spotify?: string };
+  preview_url?: string | null;
 }
 
 interface SpotifySearchResponse {
@@ -209,6 +211,7 @@ function normalizeTrack(track: SpotifyTrack, index: number): RecordingResult | n
     artworkUrl: pickSpotifyArtwork(album?.images),
     spotifyArtistId: track.artists?.[0]?.id,
     spotifyUrl: track.id ? `https://open.spotify.com/track/${encodeURIComponent(track.id)}` : undefined,
+    previewUrl: safeHttpsUrl(track.preview_url),
     source: "spotify",
     sourceUrl: track.external_urls?.spotify,
   };

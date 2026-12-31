@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 
+import { closeModalDialog, showModalDialog } from "@/lib/dialog";
 import { getClientInfo } from "@/lib/fingerprint";
 
 const RATINGS = [
@@ -48,7 +49,7 @@ export default function FeedbackButton() {
       <button className="pill-link feedback-trigger" type="button" onClick={() => {
         setSent(false);
         setError("");
-        dialogRef.current?.showModal();
+        showModalDialog(dialogRef.current);
       }}>
         <svg className="pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
@@ -88,7 +89,7 @@ export default function FeedbackButton() {
             <button type="submit" disabled={sending || !message.trim()}>{sending ? "Sending…" : "Send feedback"}</button>
           </form>
         )}
-        <button className="feedback-close" type="button" disabled={sending} onClick={() => dialogRef.current?.close()}>{sent ? "Done" : "Cancel"}</button>
+        <button className="feedback-close" type="button" disabled={sending} onClick={() => closeModalDialog(dialogRef.current)}>{sent ? "Done" : "Cancel"}</button>
       </dialog>
     </>
   );

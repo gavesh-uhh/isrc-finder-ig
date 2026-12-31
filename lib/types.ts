@@ -21,6 +21,7 @@ export interface RecordingResult {
   artworkUrl?: string;
   spotifyArtistId?: string;
   spotifyUrl?: string;
+  previewUrl?: string;
   source: ProviderName | "both";
   sourceUrl?: string;
 }
@@ -70,6 +71,11 @@ export interface GenreTracksResponse {
 export interface ArtworkResponse {
   artworkUrl: string | null;
   configured: boolean;
+}
+
+export interface PreviewResponse {
+  previewUrl: string | null;
+  source?: "deezer" | "itunes" | "spotify";
 }
 
 export interface ApiErrorResponse {

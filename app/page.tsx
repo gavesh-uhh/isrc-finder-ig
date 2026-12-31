@@ -1,3 +1,4 @@
+import GuideDialog from "@/components/guide-dialog";
 import IsrcFinder from "@/components/isrc-finder";
 import Onboarding from "@/components/onboarding";
 import { SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
@@ -23,6 +24,7 @@ export default function HomePage() {
       />
       <IsrcFinder feedbackEnabled={Boolean(process.env.DISCORD?.trim())} />
       <Onboarding />
+      <GuideDialog />
     </main>
   );
 }

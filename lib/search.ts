@@ -141,6 +141,7 @@ function mergeRecording(primary: RecordingResult, secondary: RecordingResult): R
     artworkUrl: primary.artworkUrl ?? secondary.artworkUrl,
     spotifyArtistId: primary.spotifyArtistId ?? secondary.spotifyArtistId,
     spotifyUrl: primary.spotifyUrl ?? secondary.spotifyUrl,
+    previewUrl: primary.previewUrl ?? secondary.previewUrl,
     source: primary.source === secondary.source ? primary.source : "both",
   };
 }

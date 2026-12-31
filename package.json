@@ -7,6 +7,17 @@
     "node": ">=20.9.0",
     "npm": ">=10"
   },
+  "browserslist": [
+    "chrome >= 80",
+    "and_chr >= 80",
+    "android >= 80",
+    "samsung >= 14",
+    "firefox >= 80",
+    "and_ff >= 80",
+    "safari >= 14",
+    "ios_saf >= 14",
+    "edge >= 80"
+  ],
   "overrides": {
     "postcss": "8.5.28"
   },

@@ -39,7 +39,7 @@ export function uniqueStrings(values: Array<string | null | undefined>): string[
   return [...new Set(values.filter((value): value is string => Boolean(value)))];
 }
 
-export function safeImageUrl(value: unknown): string | undefined {
+export function safeHttpsUrl(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length === 0) {
     return undefined;
   }
@@ -53,6 +53,10 @@ export function safeImageUrl(value: unknown): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+export function safeImageUrl(value: unknown): string | undefined {
+  return safeHttpsUrl(value);
 }
 
 export function normalizeIsrcList(values: unknown): string[] {

@@ -7,6 +7,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -21,18 +22,20 @@ import {
   ThemeIcon,
 } from "@/components/icons";
 import TrackRow from "@/components/track-row";
+import { GuideButton } from "@/components/guide-dialog";
 import InstallButton from "@/components/install-button";
 import FeedbackButton from "@/components/feedback-button";
 import HelpfulPrompt from "@/components/helpful-prompt";
 import GenreBrowser from "@/components/genre-browser";
 import ArtistField from "@/components/artist-field";
-import { ChevronDown, LayoutGrid } from "lucide-react";
+import { ChevronDown, LayoutGrid, Pause, Play } from "lucide-react";
 import type {
   ApiErrorResponse,
   ArtworkResponse,
   GenreListResponse,
   GenreOption,
   GenreTracksResponse,
+  PreviewResponse,
   RecordingResult,
   SearchResponse,
   SavedTrack,
@@ -163,6 +166,23 @@ function parseSavedTracks(raw: string | null): SavedTrack[] {
   }
 }
 
+function formatPreviewTime(seconds: number): string {
+  const clamped = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const mins = Math.floor(clamped / 60);
+  const secs = String(clamped % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+function previewCacheKeyFor(recording: RecordingResult): string {
+  return JSON.stringify([
+    recording.isrcs.slice(0, 2),
+    recording.title.trim().toLowerCase(),
+    (recording.artists[0] ?? "").trim().toLowerCase(),
+  ]);
+}
+
+type PreviewStatus = "idle" | "loading" | "playing" | "paused" | "unavailable";
+
 function ResultCard({
   recording,
   index,
@@ -171,6 +191,12 @@ function ResultCard({
   onCopy,
   saved,
   onToggleSave,
+  previewStatus,
+  previewProgress,
+  previewTime,
+  previewDuration,
+  onTogglePreview,
+  onSeekPreview,
 }: {
   recording: RecordingResult;
   index: number;
@@ -179,6 +205,12 @@ function ResultCard({
   onCopy: (value: string) => void;
   saved: boolean;
   onToggleSave: () => void;
+  previewStatus: PreviewStatus;
+  previewProgress: number;
+  previewTime: number;
+  previewDuration: number;
+  onTogglePreview: () => void;
+  onSeekPreview: (ratio: number) => void;
 }) {
   const artist = recording.artists.join(", ") || "Unknown artist";
   const spotifyUrl =
@@ -234,20 +266,69 @@ function ResultCard({
 
   const matchLabel = typeof recording.score === "number" ? `match ${recording.score}%` : "";
   const artId = `card-art-${index}`;
+  const isPlayerOpen =
+    previewStatus === "loading" || previewStatus === "playing" || previewStatus === "paused";
+  const showArtTime = previewStatus === "playing" || previewStatus === "paused";
+  const progressPercent = `${Math.min(100, Math.max(0, previewProgress * 100))}%`;
 
   return (
-    <article className="card">
+    <article className={`card${isPlayerOpen ? " is-playing" : ""}`}>
       {backdropUrl ? (
         <img className="card-backdrop" src={backdropUrl} alt="" loading="lazy" aria-hidden="true" />
       ) : null}
       <div className="card-top">
         <div className="card-left">
-          {artworkUrl ? (
-            <img className="card-art" src={artworkUrl} alt="" loading="lazy" />
-          ) : (
-            <div className="card-art" id={artId} />
-          )}
-          <div>
+          <button
+            className={`card-art-btn${previewStatus === "playing" ? " playing" : ""}${showArtTime ? " has-time" : ""}${previewStatus === "unavailable" ? " unavailable" : ""}`}
+            type="button"
+            disabled={previewStatus === "unavailable"}
+            aria-pressed={previewStatus === "playing"}
+            aria-busy={previewStatus === "loading" || undefined}
+            title={
+              previewStatus === "playing"
+                ? "Pause preview"
+                : previewStatus === "loading"
+                  ? "Loading preview…"
+                  : previewStatus === "unavailable"
+                    ? "No preview available"
+                    : "Play preview"
+            }
+            aria-label={
+              previewStatus === "playing"
+                ? `Pause preview of ${recording.title}`
+                : previewStatus === "loading"
+                  ? `Loading preview of ${recording.title}`
+                  : previewStatus === "unavailable"
+                    ? `No preview available for ${recording.title}`
+                    : previewStatus === "paused"
+                      ? `Resume preview of ${recording.title}`
+                      : `Play preview of ${recording.title}`
+            }
+            onClick={onTogglePreview}
+          >
+            {artworkUrl ? (
+              <img className="card-art" src={artworkUrl} alt="" loading="lazy" />
+            ) : (
+              <span className="card-art card-art-fallback" id={artId} aria-hidden="true" />
+            )}
+            {previewStatus !== "unavailable" ? (
+              <span className="card-play-badge" aria-hidden="true">
+                {previewStatus === "loading" ? (
+                  <span className="spinner preview-spinner" />
+                ) : previewStatus === "playing" ? (
+                  <Pause size={12} fill="currentColor" stroke="none" />
+                ) : (
+                  <Play size={12} fill="currentColor" stroke="none" />
+                )}
+              </span>
+            ) : null}
+            {showArtTime ? (
+              <span className="card-art-time" aria-hidden="true">
+                {formatPreviewTime(previewTime)}
+              </span>
+            ) : null}
+          </button>
+          <div className="card-info">
             <div className="card-title">{recording.title}</div>
             <div className="card-sub">{artist}</div>
             {releaseInfo ? (
@@ -298,7 +379,7 @@ function ResultCard({
           rel="noopener noreferrer"
           aria-label={`Open ${recording.title} on Spotify (opens in a new tab)`}
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24Zm5.5 17.3a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.11-10.55-1.15a.75.75 0 0 1-.34-1.46c4.58-1.05 8.5-.6 11.67 1.33a.75.75 0 0 1 .25 1.03Zm1.47-3.27a.94.94 0 0 1-1.29.31c-3.23-1.98-8.15-2.55-11.96-1.39a.94.94 0 0 1-.55-1.8c4.35-1.32 9.78-.68 13.49 1.59a.94.94 0 0 1 .31 1.29Zm.13-3.4C15.23 8.33 8.84 8.12 5.14 9.24a1.13 1.13 0 0 1-.65-2.16c4.25-1.29 11.31-1.04 15.76 1.6a1.13 1.13 0 0 1-1.15 1.95Z" />
           </svg>
           Listen on Spotify
@@ -306,6 +387,21 @@ function ResultCard({
       </div>
       {recording.isrcs.length === 0 ? (
         <div className="no-isrc">No ISRC registered for this recording</div>
+      ) : null}
+      {isPlayerOpen ? (
+        <div className="card-scrubber-wrap">
+          <input
+            className="card-scrubber"
+            type="range"
+            min={0}
+            max={1000}
+            value={Math.round(previewProgress * 1000)}
+            disabled={previewStatus === "loading"}
+            style={{ "--progress": progressPercent } as CSSProperties}
+            aria-label={`Seek preview of ${recording.title} (${formatPreviewTime(previewTime)} of ${formatPreviewTime(previewDuration)})`}
+            onChange={(event) => onSeekPreview(Number(event.target.value) / 1000)}
+          />
+        </div>
       ) : null}
     </article>
   );
@@ -321,7 +417,6 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
   const [genresLoaded, setGenresLoaded] = useState(false);
   const [genresMessage, setGenresMessage] = useState("");
   const [activeGenre, setActiveGenre] = useState("");
-  const [showGenreTip, setShowGenreTip] = useState(false);
   const [suggestions, setSuggestions] = useState<TrackSuggestion[]>([]);
   const [popularTracks, setPopularTracks] = useState<TrackSuggestion[]>([]);
   const [popularLoading, setPopularLoading] = useState(true);
@@ -345,6 +440,14 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
   const [isChristmas, setIsChristmas] = useState(false);
   const [artworkUrls, setArtworkUrls] = useState<Record<string, string>>({});
   const [pendingSaves, setPendingSaves] = useState<Record<string, boolean>>({});
+  const [previewState, setPreviewState] = useState<{
+    id: string;
+    status: "loading" | "playing" | "paused";
+    progress: number;
+    currentTime: number;
+    duration: number;
+  } | null>(null);
+  const [unavailablePreviews, setUnavailablePreviews] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const now = new Date();
@@ -367,6 +470,11 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
   const copyTimerRef = useRef<number | null>(null);
   const savedTracksRef = useRef<SavedTrack[]>([]);
   const skipNextSuggestionRef = useRef(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const previewRequestIdRef = useRef(0);
+  const previewCacheRef = useRef(new Map<string, string | null>());
+  const activePreviewIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let nextTheme: Theme;
@@ -518,6 +626,197 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
     [fetchIsrcsForTrack, pendingSaves, showToast, toggleSavedTrack],
   );
 
+  const stopPreview = useCallback(() => {
+    previewRequestIdRef.current += 1;
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    activePreviewIdRef.current = null;
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    setPreviewState(null);
+  }, []);
+
+  const seekPreview = useCallback((recordingId: string, ratio: number) => {
+    const audio = audioRef.current;
+    if (activePreviewIdRef.current !== recordingId || !audio) return;
+    const clamped = Math.min(1, Math.max(0, ratio));
+    const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 30;
+    const nextTime = clamped * duration;
+    try {
+      audio.currentTime = nextTime;
+    } catch {
+      return;
+    }
+    setPreviewState((state) =>
+      state && state.id === recordingId
+        ? { ...state, progress: clamped, currentTime: nextTime, duration }
+        : state,
+    );
+  }, []);
+
+  const togglePreview = useCallback(
+    async (recording: RecordingResult) => {
+      const id = recording.id;
+      const current = audioRef.current;
+
+      if (activePreviewIdRef.current === id && previewState?.id === id) {
+        if (previewState.status === "playing") {
+          current?.pause();
+          setPreviewState((state) => (state && state.id === id ? { ...state, status: "paused" } : state));
+          return;
+        }
+        if (previewState.status === "paused" && current?.src) {
+          try {
+            await current.play();
+            setPreviewState((state) => (state && state.id === id ? { ...state, status: "playing" } : state));
+          } catch {
+            showToast("Tap Preview again to play");
+          }
+          return;
+        }
+        if (previewState.status === "loading") {
+          stopPreview();
+          return;
+        }
+      }
+
+      previewRequestIdRef.current += 1;
+      const requestId = previewRequestIdRef.current;
+      previewAbortRef.current?.abort();
+      previewAbortRef.current = null;
+      if (current) {
+        current.pause();
+      }
+      activePreviewIdRef.current = id;
+
+      const cacheKey = previewCacheKeyFor(recording);
+      let previewUrl: string | null | undefined = recording.previewUrl;
+      if (previewUrl === undefined && previewCacheRef.current.has(cacheKey)) {
+        previewUrl = previewCacheRef.current.get(cacheKey) ?? null;
+      }
+
+      if (previewUrl === null) {
+        activePreviewIdRef.current = null;
+        setUnavailablePreviews((map) => ({ ...map, [id]: true }));
+        setPreviewState(null);
+        showToast("No audio preview available");
+        return;
+      }
+
+      setPreviewState({ id, status: "loading", progress: 0, currentTime: 0, duration: 30 });
+
+      if (previewUrl === undefined) {
+        const controller = new AbortController();
+        previewAbortRef.current = controller;
+        const params = new URLSearchParams();
+        if (recording.isrcs.length > 0) {
+          params.set("isrcs", recording.isrcs.slice(0, 3).join(","));
+        }
+        params.set("track", recording.title);
+        if (recording.artists[0]) {
+          params.set("artist", recording.artists[0]);
+        }
+
+        try {
+          const response = await fetch(`/api/preview?${params.toString()}`, {
+            headers: { Accept: "application/json" },
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            throw new Error("Preview unavailable");
+          }
+          const data = (await response.json()) as PreviewResponse;
+          if (controller.signal.aborted || requestId !== previewRequestIdRef.current) {
+            return;
+          }
+          previewUrl = data.previewUrl ?? null;
+          previewCacheRef.current.set(cacheKey, previewUrl);
+        } catch {
+          if (controller.signal.aborted || requestId !== previewRequestIdRef.current) {
+            return;
+          }
+          activePreviewIdRef.current = null;
+          setPreviewState(null);
+          showToast("Preview unavailable right now");
+          return;
+        }
+      }
+
+      if (requestId !== previewRequestIdRef.current || !mountedRef.current) {
+        return;
+      }
+
+      if (!previewUrl) {
+        activePreviewIdRef.current = null;
+        setUnavailablePreviews((map) => ({ ...map, [id]: true }));
+        setPreviewState(null);
+        showToast("No audio preview available");
+        return;
+      }
+
+      const audio = audioRef.current ?? new Audio();
+      audioRef.current = audio;
+      audio.preload = "auto";
+      audio.onloadedmetadata = () => {
+        if (activePreviewIdRef.current !== id || !mountedRef.current) return;
+        const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 30;
+        setPreviewState((state) => (state && state.id === id ? { ...state, duration } : state));
+      };
+      audio.ontimeupdate = () => {
+        if (activePreviewIdRef.current !== id || !mountedRef.current) return;
+        const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 30;
+        setPreviewState((state) =>
+          state && state.id === id
+            ? {
+                ...state,
+                progress: Math.min(1, audio.currentTime / duration),
+                currentTime: audio.currentTime,
+                duration,
+              }
+            : state,
+        );
+      };
+      audio.onended = () => {
+        if (activePreviewIdRef.current !== id || !mountedRef.current) return;
+        activePreviewIdRef.current = null;
+        setPreviewState(null);
+      };
+      audio.onerror = () => {
+        if (activePreviewIdRef.current !== id || !mountedRef.current) return;
+        activePreviewIdRef.current = null;
+        setUnavailablePreviews((map) => ({ ...map, [id]: true }));
+        setPreviewState(null);
+        showToast("No audio preview available");
+      };
+
+      audio.src = previewUrl;
+      audio.currentTime = 0;
+      try {
+        await audio.play();
+        if (requestId === previewRequestIdRef.current && mountedRef.current) {
+          const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 30;
+          setPreviewState({ id, status: "playing", progress: 0, currentTime: 0, duration });
+        }
+      } catch (playError) {
+        if (requestId !== previewRequestIdRef.current || !mountedRef.current) return;
+        if (playError instanceof DOMException && playError.name === "NotAllowedError") {
+          setPreviewState({ id, status: "paused", progress: 0, currentTime: 0, duration: 30 });
+          showToast("Tap Preview again to play");
+        } else {
+          activePreviewIdRef.current = null;
+          setUnavailablePreviews((map) => ({ ...map, [id]: true }));
+          setPreviewState(null);
+          showToast("No audio preview available");
+        }
+      }
+    },
+    [previewState, showToast, stopPreview],
+  );
+
   useEffect(() => {
     mountedRef.current = true;
     const artworkAbortController = artworkAbortRef.current;
@@ -525,10 +824,17 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
       mountedRef.current = false;
       searchRequestIdRef.current += 1;
       suggestionRequestIdRef.current += 1;
+      previewRequestIdRef.current += 1;
       searchAbortRef.current?.abort();
       popularAbortRef.current?.abort();
       suggestionAbortRef.current?.abort();
+      previewAbortRef.current?.abort();
       artworkAbortController.abort();
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.removeAttribute("src");
+        audioRef.current = null;
+      }
       if (suggestionTimerRef.current !== null) {
         window.clearTimeout(suggestionTimerRef.current);
       }
@@ -629,17 +935,6 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
 
     return () => controller.abort();
   }, [genreBrowserOpen, moreOpen, genresLoaded]);
-
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem("tooltip_viewall_shown")) {
-        setShowGenreTip(true);
-        localStorage.setItem("tooltip_viewall_shown", "true");
-      }
-    } catch {
-      // Browsing remains available when storage is disabled.
-    }
-  }, []);
 
   const fetchArtwork = useCallback(
     async (name: string, artistName: string): Promise<string | null> => {
@@ -842,6 +1137,7 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
     searchAbortRef.current?.abort();
     searchAbortRef.current = null;
     searchRequestIdRef.current += 1;
+    stopPreview();
     closeSuggestions();
 
     setMainQuery("");
@@ -857,10 +1153,11 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
     setHiddenExpanded(false);
 
     mainQueryRef.current?.focus();
-  }, [closeSuggestions]);
+  }, [closeSuggestions, stopPreview]);
 
   const performSearch = useCallback(async (parts: SearchParts, presetArtwork?: string) => {
     searchAbortRef.current?.abort();
+    stopPreview();
     const requestId = searchRequestIdRef.current + 1;
     searchRequestIdRef.current = requestId;
     const controller = new AbortController();
@@ -922,10 +1219,11 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
         setIsSearching(false);
       }
     }
-  }, []);
+  }, [stopPreview]);
 
   const toggleGenreBrowser = useCallback(() => {
     if (!genreBrowserOpen) {
+      stopPreview();
       closeSuggestions();
       searchAbortRef.current?.abort();
       searchAbortRef.current = null;
@@ -933,7 +1231,7 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
       setIsSearching(false);
     }
     setGenreBrowserOpen((current) => !current);
-  }, [closeSuggestions, genreBrowserOpen]);
+  }, [closeSuggestions, genreBrowserOpen, stopPreview]);
 
   const performGenreSearch = useCallback(
     async (genre: string) => {
@@ -942,6 +1240,7 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
         return;
       }
 
+      stopPreview();
       closeSuggestions();
       searchAbortRef.current?.abort();
       const requestId = searchRequestIdRef.current + 1;
@@ -991,7 +1290,7 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
         }
       }
     },
-    [closeSuggestions],
+    [closeSuggestions, stopPreview],
   );
 
   const searchPopularTrack = useCallback(
@@ -1273,18 +1572,32 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
           </div>
         ) : null}
         <div className="results">
-          {results.map((result, index) => (
-            <ResultCard
-              key={`${result.id}-${index}`}
-              recording={result}
-              index={index}
-              artworkUrl={result.artworkUrl}
-              copiedIsrc={copiedIsrc}
-              onCopy={(value) => void copyIsrc(value)}
-              saved={isTrackSaved(result.title, result.artists[0] || "Unknown artist")}
-              onToggleSave={() => toggleRecordingSaved(result)}
-            />
-          ))}
+          {results.map((result, index) => {
+            const isActivePreview = previewState?.id === result.id;
+            const status: PreviewStatus = unavailablePreviews[result.id]
+              ? "unavailable"
+              : isActivePreview
+                ? previewState.status
+                : "idle";
+            return (
+              <ResultCard
+                key={`${result.id}-${index}`}
+                recording={result}
+                index={index}
+                artworkUrl={result.artworkUrl}
+                copiedIsrc={copiedIsrc}
+                onCopy={(value) => void copyIsrc(value)}
+                saved={isTrackSaved(result.title, result.artists[0] || "Unknown artist")}
+                onToggleSave={() => toggleRecordingSaved(result)}
+                previewStatus={status}
+                previewProgress={isActivePreview ? previewState.progress : 0}
+                previewTime={isActivePreview ? previewState.currentTime : 0}
+                previewDuration={isActivePreview ? previewState.duration : 30}
+                onTogglePreview={() => void togglePreview(result)}
+                onSeekPreview={(ratio) => seekPreview(result.id, ratio)}
+              />
+            );
+          })}
         </div>
         {notice ? <div className="status status-notice">{notice}</div> : null}
       </>
@@ -1353,6 +1666,7 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
             <CoffeeIcon />
             <span>Donate</span>
           </a>
+          <GuideButton />
           <InstallButton />
           {feedbackEnabled ? <FeedbackButton /> : null}
         </div>
@@ -1461,21 +1775,17 @@ export default function IsrcFinder({ feedbackEnabled }: { feedbackEnabled: boole
               )}
             </div>
           </div>
-          <div className="genre-button-wrap">
-            <button
-              className="view-all-btn"
-              type="button"
-              aria-expanded={genreBrowserOpen}
-              aria-controls="genre-browser"
-              aria-label={genreBrowserOpen ? "Close genre browser" : "View all genres"}
-              title="Browse genres"
-              aria-describedby={showGenreTip ? "genre-tip" : undefined}
-              onClick={() => { setShowGenreTip(false); toggleGenreBrowser(); }}
-            >
-              <LayoutGrid size={18} aria-hidden="true" />
-            </button>
-            {showGenreTip ? <div className="genre-tip" id="genre-tip" role="tooltip">New: explore popular tracks by genre! <button type="button" aria-label="Dismiss tip" onClick={() => setShowGenreTip(false)}>×</button></div> : null}
-          </div>
+          <button
+            className="view-all-btn"
+            type="button"
+            aria-expanded={genreBrowserOpen}
+            aria-controls="genre-browser"
+            aria-label={genreBrowserOpen ? "Close genre browser" : "View all genres"}
+            title="Browse genres"
+            onClick={toggleGenreBrowser}
+          >
+            <LayoutGrid size={18} aria-hidden="true" />
+          </button>
           <button
             type="submit"
             id="submitBtn"
